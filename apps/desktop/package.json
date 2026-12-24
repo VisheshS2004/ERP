@@ -1,0 +1,21 @@
+{
+  "name": "@erp/desktop",
+  "version": "1.0.0",
+  "description": "ERP Desktop Application",
+  "author": "ERP",
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "tsc && electron .",
+    "build": "tsc",
+    "package:win": "tsc && node scripts/prepare-bundle.js && node scripts/package-win.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.4.4",
+    "electron": "35.7.5",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

@@ -1,0 +1,271 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  EMPLOYEE
+}
+
+model CompanyProfile {
+  id          String   @id @default(uuid())
+  companyName String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  passwordHash String
+  fullName     String
+  role         UserRole @default(EMPLOYEE)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Unit {
+  id          String               @id @default(uuid())
+  name        String               @unique // e.g. bora, katta, packet, piece, set, patty
+  createdAt   DateTime             @default(now())
+  conversions ItemUnitConversion[]
+  baseItems   Item[]               @relation("BaseUnitRelation")
+  dndRecords  DndRecord[]
+}
+
+model Item {
+  id                   String               @id @default(uuid())
+  sku                  String               @unique
+  name                 String
+  description          String?
+  baseUnitId           String
+  baseUnit             Unit                 @relation("BaseUnitRelation", fields: [baseUnitId], references: [id])
+  vendorId             String?
+  vendor               Vendor?              @relation(fields: [vendorId], references: [id])
+  trackTransporter     Boolean              @default(false)
+  costPricePerBaseUnit Decimal?             // Masked for employees
+  kachaFreightRate     Decimal?             // Optional freight fare per unit for Kacha
+  pakkaFreightRate     Decimal?             // Optional freight fare per unit for Pakka
+  currentStockBaseQty  Decimal              @default(0)
+  conversions          ItemUnitConversion[]
+  inventoryLogs        InventoryLedger[]
+  invoiceItems         InvoiceItem[]
+  dndRecords           DndRecord[]
+  coupons              ProductCoupon[]
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+}
+
+model ItemUnitConversion {
+  id           String   @id @default(uuid())
+  itemId       String
+  unitId       String
+  multiplier   Decimal  // How many units of parentUnit (or baseUnit) in 1 of this unit
+  parentUnitId String?
+  item         Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  unit         Unit     @relation(fields: [unitId], references: [id])
+
+  @@index([itemId, unitId])
+}
+
+enum StockMovementType {
+  INWARD_PURCHASE
+  OUTWARD_SALE
+  OUTWARD_DND
+  ADJUSTMENT
+}
+
+model InventoryLedger {
+  id                String            @id @default(uuid())
+  itemId            String
+  transporterId     String?
+  vendorId          String?
+  movementType      StockMovementType
+  enteredQty        Decimal
+  enteredUnitId     String
+  baseQty           Decimal
+  costPrice         Decimal?          // Masked for employees
+  totalCost         Decimal?          // Masked for employees
+  transporterAmount Decimal?          // Masked for employees
+  invoiceId         String?
+  date              DateTime          @default(now())
+  remarks           String?
+  createdByUserId   String
+  item              Item              @relation(fields: [itemId], references: [id])
+  transporter       Transporter?      @relation(fields: [transporterId], references: [id])
+  vendor            Vendor?           @relation(fields: [vendorId], references: [id])
+}
+
+model Vendor {
+  id             String          @id @default(uuid())
+  name           String          @unique
+  phone          String?
+  place          String?
+  currentBalance Decimal         @default(0) // Outstanding payable to vendor
+  items          Item[]
+  ledgerEntries  VendorLedger[]
+  inventoryLogs  InventoryLedger[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+enum VendorEntryType {
+  PURCHASE_INWARD
+  PAYMENT_MADE
+  ADJUSTMENT
+}
+
+model VendorLedger {
+  id             String          @id @default(uuid())
+  vendorId       String
+  entryType      VendorEntryType
+  itemId         String?
+  quantity       Decimal?
+  unitName       String?
+  rate           Decimal?
+  amount         Decimal
+  runningBalance Decimal
+  date           DateTime        @default(now())
+  notes          String?
+  vendor         Vendor          @relation(fields: [vendorId], references: [id])
+}
+
+model Transporter {
+  id             String              @id @default(uuid())
+  name           String              @unique
+  currentBalance Decimal             @default(0) // Positive = Payable, Negative = Advance
+  ledgerEntries  TransporterLedger[]
+  inventoryLogs  InventoryLedger[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+}
+
+enum TransporterEntryType {
+  FREIGHT_ACCRUAL
+  PAYMENT_MADE
+  ADJUSTMENT
+}
+
+model TransporterLedger {
+  id             String               @id @default(uuid())
+  transporterId  String
+  entryType      TransporterEntryType
+  amount         Decimal
+  runningBalance Decimal
+  date           DateTime             @default(now())
+  notes          String?
+  transporter    Transporter          @relation(fields: [transporterId], references: [id])
+}
+
+model Customer {
+  id             String           @id @default(uuid())
+  name           String
+  place          String
+  currentBalance Decimal          @default(0) // Outstanding receivable
+  invoices       Invoice[]
+  ledgerEntries  CustomerLedger[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+}
+
+enum PaymentType {
+  CASH
+  ON_ACCOUNT
+}
+
+model Invoice {
+  id            String        @id @default(uuid())
+  invoiceNumber String        @unique
+  customerId    String?
+  paymentType   PaymentType
+  totalAmount   Decimal
+  date          DateTime      @default(now())
+  notes         String?
+  items         InvoiceItem[]
+  customer      Customer?     @relation(fields: [customerId], references: [id])
+  createdBy     String
+  createdAt     DateTime      @default(now())
+}
+
+model InvoiceItem {
+  id          String   @id @default(uuid())
+  invoiceId   String
+  itemId      String
+  enteredQty  Decimal
+  unitId      String
+  baseQty     Decimal
+  saleRate    Decimal  // Specified dynamically at time of billing
+  totalAmount Decimal  // enteredQty * saleRate
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  item        Item     @relation(fields: [itemId], references: [id])
+}
+
+model CustomerLedger {
+  id             String   @id @default(uuid())
+  customerId     String
+  invoiceId      String?
+  entryType      String   // INVOICE_DEBIT, PAYMENT_CREDIT
+  amount         Decimal
+  runningBalance Decimal
+  date           DateTime @default(now())
+  description    String?
+  customer       Customer @relation(fields: [customerId], references: [id])
+}
+
+model SalaryCredit {
+  id           String    @id @default(uuid())
+  employeeName String
+  companyName  String
+  month        Int       // 1 - 12
+  year         Int       // e.g. 2026
+  salaryAmount Decimal
+  isCredited   Boolean   @default(false)
+  creditedDate DateTime?
+  remarks      String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model SyncOutbox {
+  id        BigInt    @id @default(autoincrement())
+  tableName String
+  recordId  String
+  operation String    // INSERT, UPDATE, DELETE
+  payload   Json
+  createdAt DateTime  @default(now())
+  synced    Boolean   @default(false)
+  syncedAt  DateTime?
+}
+
+model DndRecord {
+  id            String    @id @default(uuid())
+  itemId        String
+  enteredQty    Decimal
+  enteredUnitId String
+  baseQty       Decimal
+  status        String    @default("PENDING") // PENDING, CLEARED
+  date          DateTime  @default(now())
+  clearedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  item          Item      @relation(fields: [itemId], references: [id])
+  unit          Unit      @relation(fields: [enteredUnitId], references: [id])
+}
+
+model ProductCoupon {
+  id          String    @id @default(uuid())
+  itemId      String
+  amount      Decimal
+  date        DateTime
+  status      String    @default("PENDING") // PENDING, COLLECTED
+  collectedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  item        Item      @relation(fields: [itemId], references: [id])
+}

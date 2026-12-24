@@ -1,0 +1,19 @@
+{
+  "name": "erp-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:server": "npm run dev --workspace=@erp/server",
+    "dev:web": "npm run dev --workspace=@erp/web",
+    "dev:desktop": "npm run dev --workspace=@erp/desktop",
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:web\"",
+    "build": "npm run build --workspaces",
+    "start": "npm run start --workspace=@erp/server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
